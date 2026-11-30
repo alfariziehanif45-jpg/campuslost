@@ -35,6 +35,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           },
           onPageFinished: (_) {
             if (mounted) setState(() => _progress = 100);
+
+            // 👇 INJEKSI JAVASCRIPT UNTUK MENCEGAH ZOOM & MEMAKSA LEBAR 100%
+            _controller.runJavaScript("""
+              var meta = document.querySelector('meta[name="viewport"]');
+              if (meta) {
+                meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
+              }
+              document.body.style.zoom = "1.0";
+              document.body.style.width = "100vw";
+              document.documentElement.style.width = "100vw";
+              document.documentElement.style.overflowX = "hidden";
+            """);
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true && mounted) {
@@ -137,7 +149,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       body: Stack(
         children: [
           if (_loadError == null)
-            WebViewWidget(controller: _controller)
+            // Positioned.fill agar WebView memenuhi seluruh layar
+            Positioned.fill(child: WebViewWidget(controller: _controller))
           else
             Center(
               child: SingleChildScrollView(

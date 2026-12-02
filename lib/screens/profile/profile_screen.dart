@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/login_screen.dart';
 import '../claim/approved_items_screen.dart';
+import '../report/my_reports_screen.dart';
 import 'package:campuslost/services/user_service.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -270,6 +271,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const MyReportsScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.inventory_2_outlined),
+                        label: const Text('Laporan Saya'),
                       ),
                     ),
 

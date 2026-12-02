@@ -9,7 +9,8 @@ class ItemModel {
   final String statusType; // status_type ENUM['LOST','FOUND']
   final String description; // description TEXT
   final bool isSensitive; // is_sensitive BOOLEAN Default FALSE
-  final String? secretVerificationQuestion; // secret_verification_question TEXT Nullable
+  final String?
+  secretVerificationQuestion; // secret_verification_question TEXT Nullable
   final String locationName; // location_name VARCHAR(255)
   final int? floorLevel; // floor_level INT Nullable
   final double? latitude; // latitude DECIMAL(10, 8) Nullable
@@ -21,8 +22,12 @@ class ItemModel {
   final String imageUrl;
   final String imageData; // Dukungan Base64
   final String status; // 'OPEN', 'CLAIMED', 'RECEIVED', 'CLOSED'
+  final String reviewStatus; // 'PENDING', 'APPROVED', 'REJECTED'
+  final String findingUserId;
+  final String claimedByUserId;
   final DateTime? date;
-  final bool isReceivedByOwner; // Konfirmasi bahwa barang sudah diterima pemilik
+  final bool
+  isReceivedByOwner; // Konfirmasi bahwa barang sudah diterima pemilik
 
   // Getter kompatibilitas
   String get itemId => id;
@@ -34,6 +39,31 @@ class ItemModel {
       isReceivedByOwner ||
       status.toUpperCase() == 'RECEIVED' ||
       status.toUpperCase() == 'SELESAI';
+  bool get isReviewPending => reviewStatus.toUpperCase() == 'PENDING';
+  bool get isReviewRejected => reviewStatus.toUpperCase() == 'REJECTED';
+  bool get isApproved => reviewStatus.toUpperCase() == 'APPROVED';
+  bool get isMatchedPendingOwner =>
+      status.toUpperCase() == 'MATCH_PENDING_OWNER';
+
+  String get displayStatusLabel {
+    if (isReviewPending) return 'MENUNGGU ADMIN';
+    if (isReviewRejected) return 'DITOLAK ADMIN';
+    if (isReceived) return 'SUDAH DITERIMA';
+    if (isMatchedPendingOwner) return 'MENUNGGU PEMILIK';
+    if (status.toUpperCase() == 'CLAIMED') return 'KLAIM DIVERIFIKASI';
+    if (status.toUpperCase() == 'CLOSED') return 'DITUTUP';
+    return isFound ? 'DITEMUKAN' : 'HILANG';
+  }
+
+  String get displayProgressLabel {
+    if (isReviewPending) return 'Menunggu verifikasi admin';
+    if (isReviewRejected) return 'Ditolak admin';
+    if (isReceived) return 'Telah diterima pemilik';
+    if (isMatchedPendingOwner) return 'Menunggu konfirmasi pemilik';
+    if (status.toUpperCase() == 'CLAIMED') return 'Klaim diverifikasi admin';
+    if (status.toUpperCase() == 'CLOSED') return 'Laporan ditutup';
+    return isFound ? 'Belum diklaim' : 'Pencarian aktif';
+  }
 
   const ItemModel({
     required this.id,
@@ -52,6 +82,9 @@ class ItemModel {
     this.imageUrl = '',
     this.imageData = '',
     this.status = 'OPEN',
+    this.reviewStatus = 'APPROVED',
+    this.findingUserId = '',
+    this.claimedByUserId = '',
     this.date,
     this.createdAt,
     this.isReceivedByOwner = false,
@@ -68,11 +101,14 @@ class ItemModel {
       return null;
     }
 
-    final rawStatusType = map['status_type'] ?? map['statusType'] ?? map['type'] ?? 'LOST';
-    final rawLocation = map['location_name'] ?? map['locationName'] ?? map['location'] ?? '';
+    final rawStatusType =
+        map['status_type'] ?? map['statusType'] ?? map['type'] ?? 'LOST';
+    final rawLocation =
+        map['location_name'] ?? map['locationName'] ?? map['location'] ?? '';
     final rawStatus = (map['status'] ?? 'OPEN').toString().toUpperCase();
 
-    final bool received = map['is_received_by_owner'] == true ||
+    final bool received =
+        map['is_received_by_owner'] == true ||
         map['isReceivedByOwner'] == true ||
         rawStatus == 'RECEIVED' ||
         rawStatus == 'SELESAI';
@@ -85,16 +121,27 @@ class ItemModel {
       statusType: rawStatusType.toString().toUpperCase(),
       description: map['description']?.toString() ?? '',
       isSensitive: map['is_sensitive'] == true || map['isSensitive'] == true,
-      secretVerificationQuestion: map['secret_verification_question']?.toString() ??
+      secretVerificationQuestion:
+          map['secret_verification_question']?.toString() ??
           map['secretVerificationQuestion']?.toString(),
       locationName: rawLocation.toString(),
       floorLevel: (map['floor_level'] ?? map['floorLevel'] as num?)?.toInt(),
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
       color: map['color']?.toString() ?? '',
-      imageUrl: map['imageUrl']?.toString() ?? map['photo_url']?.toString() ?? '',
+      imageUrl:
+          map['imageUrl']?.toString() ?? map['photo_url']?.toString() ?? '',
       imageData: map['imageData']?.toString() ?? '',
       status: map['status']?.toString() ?? 'OPEN',
+      reviewStatus:
+          map['reviewStatus']?.toString() ??
+          map['review_status']?.toString() ??
+          'APPROVED',
+      findingUserId:
+          map['findingUserId']?.toString() ??
+          map['finding_user_id']?.toString() ??
+          '',
+      claimedByUserId: map['claimedByUserId']?.toString() ?? '',
       date: parseDate(map['date']),
       createdAt: parseDate(map['createdAt'] ?? map['created_at']),
       isReceivedByOwner: received,
@@ -127,6 +174,9 @@ class ItemModel {
       'imageUrl': imageUrl,
       'imageData': imageData,
       'status': isReceived ? 'RECEIVED' : status,
+      'reviewStatus': reviewStatus,
+      'findingUserId': findingUserId,
+      'claimedByUserId': claimedByUserId,
       'is_received_by_owner': isReceived,
       'isReceivedByOwner': isReceived,
       'date': date,
@@ -152,6 +202,9 @@ class ItemModel {
     String? imageUrl,
     String? imageData,
     String? status,
+    String? reviewStatus,
+    String? findingUserId,
+    String? claimedByUserId,
     DateTime? date,
     DateTime? createdAt,
     bool? isReceivedByOwner,
@@ -164,7 +217,8 @@ class ItemModel {
       statusType: statusType ?? this.statusType,
       description: description ?? this.description,
       isSensitive: isSensitive ?? this.isSensitive,
-      secretVerificationQuestion: secretVerificationQuestion ?? this.secretVerificationQuestion,
+      secretVerificationQuestion:
+          secretVerificationQuestion ?? this.secretVerificationQuestion,
       locationName: locationName ?? this.locationName,
       floorLevel: floorLevel ?? this.floorLevel,
       latitude: latitude ?? this.latitude,
@@ -173,6 +227,9 @@ class ItemModel {
       imageUrl: imageUrl ?? this.imageUrl,
       imageData: imageData ?? this.imageData,
       status: status ?? this.status,
+      reviewStatus: reviewStatus ?? this.reviewStatus,
+      findingUserId: findingUserId ?? this.findingUserId,
+      claimedByUserId: claimedByUserId ?? this.claimedByUserId,
       date: date ?? this.date,
       createdAt: createdAt ?? this.createdAt,
       isReceivedByOwner: isReceivedByOwner ?? this.isReceivedByOwner,

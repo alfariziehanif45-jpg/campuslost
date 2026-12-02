@@ -41,22 +41,54 @@ class _SubmitClaimScreenState extends State<SubmitClaimScreen> {
           .where('userId', isEqualTo: user.uid)
           .get();
 
-      if (existing.docs.isNotEmpty) {
+      final activeClaimExists = existing.docs.any((doc) {
+        final status =
+            (doc.data()['status'] ?? doc.data()['claim_status'] ?? 'PENDING')
+                .toString()
+                .toUpperCase();
+        return status != 'REJECTED';
+      });
+      if (activeClaimExists) {
         throw 'Anda sudah mengajukan klaim untuk barang ini.';
       }
 
       // 2. Simpan data klaim ke Firestore
-      await FirebaseFirestore.instance.collection('claims').add({
+      final firestore = FirebaseFirestore.instance;
+      final admins = await firestore
+          .collection('users')
+          .where('role', isEqualTo: 'admin')
+          .get();
+      final batch = firestore.batch();
+      final claimRef = firestore.collection('claims').doc();
+      batch.set(claimRef, {
+        'type': 'OWNERSHIP_CLAIM',
         'itemId': widget.itemId,
+        'item_id': widget.itemId,
         'itemName': widget.itemTitle, // ✅ TAMBAHAN: Simpan nama barang
         'userId': user.uid,
+        'claimant_user_id': user.uid,
         'userEmail':
             user.email ?? 'Tidak ada email', // ✅ TAMBAHAN: Simpan email user
         'answer': _proofController.text.trim(),
-        'status':
-            'pending', // ✅ PERBAIKAN: Gunakan huruf kecil 'pending' agar konsisten
+        'status': 'PENDING',
+        'claim_status': 'PENDING',
         'createdAt': FieldValue.serverTimestamp(),
+        'created_at': FieldValue.serverTimestamp(),
       });
+      for (final admin in admins.docs) {
+        final notificationRef = firestore.collection('notifications').doc();
+        batch.set(notificationRef, {
+          'userId': admin.id,
+          'title': 'Klaim kepemilikan menunggu verifikasi',
+          'message': 'Ada klaim baru untuk barang ${widget.itemTitle}.',
+          'type': 'OWNERSHIP_CLAIM_SUBMITTED',
+          'itemId': widget.itemId,
+          'claimId': claimRef.id,
+          'isRead': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

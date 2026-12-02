@@ -345,16 +345,13 @@ class _HomeContentState extends State<HomeContent> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryContainer,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.radar,
-                          color: Colors.white,
-                          size: 20,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/branding/campuslost_mark.png',
+                          width: 38,
+                          height: 38,
+                          fit: BoxFit.cover,
                         ),
                       ),
                       const SizedBox(width: 8),

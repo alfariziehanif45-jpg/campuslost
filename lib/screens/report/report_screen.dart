@@ -11,14 +11,16 @@ import 'package:latlong2/latlong.dart';
 
 // --- PERBAIKAN PATH IMPORT ---
 import '../../core/constants/app_colors.dart';
+import '../../models/item_model.dart';
 import '../../services/storage_service.dart';
 import '../auth/login_screen.dart';
 import 'map_picker_screen.dart';
 
 class ReportScreen extends StatefulWidget {
   final String type; // 'LOST' atau 'FOUND'
+  final ItemModel? itemToEdit;
 
-  const ReportScreen({super.key, required this.type});
+  const ReportScreen({super.key, required this.type, this.itemToEdit});
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
@@ -32,11 +34,33 @@ class _ReportScreenState extends State<ReportScreen> {
   final TextEditingController deskripsiController = TextEditingController();
 
   Uint8List? imageBytes;
+  bool _imageChanged = false;
   final ImagePicker _picker = ImagePicker();
   bool isLoading = false;
 
   double? latitude;
   double? longitude;
+
+  @override
+  void initState() {
+    super.initState();
+    final item = widget.itemToEdit;
+    if (item == null) return;
+    namaController.text = item.title;
+    kategoriController.text = item.category;
+    warnaController.text = item.color;
+    lokasiController.text = item.locationName;
+    deskripsiController.text = item.description;
+    latitude = item.latitude;
+    longitude = item.longitude;
+    if (item.imageData.isNotEmpty) {
+      try {
+        imageBytes = base64Decode(item.imageData);
+      } catch (_) {
+        imageBytes = null;
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -76,7 +100,10 @@ class _ReportScreenState extends State<ReportScreen> {
       );
       if (pickedFile != null) {
         final bytes = await pickedFile.readAsBytes();
-        setState(() => imageBytes = bytes);
+        setState(() {
+          imageBytes = bytes;
+          _imageChanged = true;
+        });
       }
     } catch (e) {
       ScaffoldMessenger.of(
@@ -152,11 +179,12 @@ class _ReportScreenState extends State<ReportScreen> {
     }
 
     setState(() => isLoading = true);
-    String imageUrl = '';
-    String imageBase64 = '';
+    final original = widget.itemToEdit;
+    String imageUrl = original?.imageUrl ?? '';
+    String imageBase64 = original?.imageData ?? '';
 
     try {
-      if (imageBytes != null) {
+      if (_imageChanged && imageBytes != null) {
         try {
           imageUrl = await StorageService().uploadItemImageBytes(
             imageBytes!,
@@ -173,14 +201,19 @@ class _ReportScreenState extends State<ReportScreen> {
       }
 
       final firestore = FirebaseFirestore.instance;
-      final admins = await firestore
-          .collection('users')
-          .where('role', isEqualTo: 'admin')
-          .get();
-      final itemRef = firestore.collection('items').doc();
+      final isLost = widget.type == 'LOST';
+      final admins = isLost
+          ? null
+          : await firestore
+                .collection('users')
+                .where('role', isEqualTo: 'admin')
+                .get();
+      final itemRef = original == null
+          ? firestore.collection('items').doc()
+          : firestore.collection('items').doc(original.id);
       final batch = firestore.batch();
 
-      batch.set(itemRef, {
+      final reportData = <String, dynamic>{
         'title': namaController.text.trim(),
         'category': kategoriController.text.trim().isNotEmpty
             ? kategoriController.text.trim()
@@ -189,6 +222,7 @@ class _ReportScreenState extends State<ReportScreen> {
         'description': deskripsiController.text.trim(),
 
         'location': lokasiController.text.trim(),
+        'location_name': lokasiController.text.trim(),
         'latitude': latitude,
         'longitude': longitude,
         'geoPoint': geoPoint,
@@ -198,23 +232,30 @@ class _ReportScreenState extends State<ReportScreen> {
         'type': widget.type,
         'status_type': widget.type,
         'status': 'OPEN',
-        'reviewStatus': 'PENDING',
+        'reviewStatus': isLost ? 'APPROVED' : 'PENDING',
         'is_received_by_owner': false,
         'userId': user.uid,
         'user_id': user.uid,
         'date': Timestamp.now(),
         'createdAt': FieldValue.serverTimestamp(),
-      });
+      };
+      if (original == null) {
+        batch.set(itemRef, reportData);
+      } else {
+        batch.update(itemRef, reportData);
+      }
 
-      final isLost = widget.type == 'LOST';
-      for (final admin in admins.docs) {
+      for (final admin in admins?.docs ?? []) {
         final notificationRef = firestore.collection('notifications').doc();
         batch.set(notificationRef, {
           'userId': admin.id,
-          'title': isLost ? 'Laporan barang hilang baru' : 'Laporan barang temuan baru',
-          'message':
-              '${namaController.text.trim()} menunggu konfirmasi admin.',
-          'type': 'REPORT_SUBMITTED',
+          'title': original == null
+              ? (isLost
+                    ? 'Laporan barang hilang baru'
+                    : 'Laporan barang temuan baru')
+              : 'Laporan barang diperbarui',
+          'message': '${namaController.text.trim()} menunggu konfirmasi admin.',
+          'type': original == null ? 'REPORT_SUBMITTED' : 'REPORT_UPDATED',
           'itemId': itemRef.id,
           'reporterId': user.uid,
           'reportType': widget.type,
@@ -225,15 +266,31 @@ class _ReportScreenState extends State<ReportScreen> {
 
       await batch.commit();
 
+      if (original != null &&
+          original.imageUrl.isNotEmpty &&
+          original.imageUrl != imageUrl) {
+        try {
+          await StorageService().deleteItemImage(original.imageUrl);
+        } catch (_) {
+          // Penghapusan file lama tidak boleh menggagalkan pembaruan laporan.
+        }
+      }
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              admins.docs.isEmpty
+              isLost
+                  ? 'Laporan barang hilang langsung tampil di Explore.'
+                  : admins?.docs.isEmpty != false
                   ? 'Laporan tersimpan, tetapi akun admin belum terdaftar untuk menerima notifikasi.'
-                  : 'Laporan berhasil disimpan dan dikirim ke admin untuk ditinjau.',
+                  : original == null
+                  ? 'Laporan temuan dikirim ke admin untuk diverifikasi.'
+                  : 'Perubahan laporan temuan dikirim kembali untuk diverifikasi admin.',
             ),
-            backgroundColor: admins.docs.isEmpty ? Colors.orange : Colors.green,
+            backgroundColor: isLost || admins?.docs.isNotEmpty == true
+                ? Colors.green
+                : Colors.orange,
           ),
         );
         Navigator.pop(context);
@@ -257,7 +314,11 @@ class _ReportScreenState extends State<ReportScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
-          isLost ? 'Laporkan Barang Hilang' : 'Laporkan Barang Temuan',
+          widget.itemToEdit != null
+              ? 'Edit Laporan Barang'
+              : isLost
+              ? 'Laporkan Barang Hilang'
+              : 'Laporkan Barang Temuan',
         ),
         elevation: 0,
       ),
@@ -290,6 +351,19 @@ class _ReportScreenState extends State<ReportScreen> {
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(14),
                         child: Image.memory(imageBytes!, fit: BoxFit.cover),
+                      )
+                    : widget.itemToEdit?.imageUrl.isNotEmpty == true
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.network(
+                          widget.itemToEdit!.imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.add_a_photo,
+                            size: 32,
+                            color: AppColors.primaryContainer,
+                          ),
+                        ),
                       )
                     : Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -414,7 +488,9 @@ class _ReportScreenState extends State<ReportScreen> {
                 child: isLoading
                     ? const CircularProgressIndicator(color: Colors.white)
                     : Text(
-                        'SIMPAN LAPORAN ${isLost ? "HILANG" : "TEMUAN"}',
+                        widget.itemToEdit != null
+                            ? 'SIMPAN PERUBAHAN'
+                            : 'SIMPAN LAPORAN ${isLost ? "HILANG" : "TEMUAN"}',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Colors.white,

@@ -89,10 +89,7 @@ class _ClaimListState extends State<_ClaimList> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('claims')
-          .where('status', isEqualTo: widget.status)
-          .snapshots(),
+      stream: FirebaseFirestore.instance.collection('claims').snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -109,7 +106,13 @@ class _ClaimListState extends State<_ClaimList> {
             ),
           );
         }
-        final docs = snapshot.data?.docs ?? [];
+        final docs = (snapshot.data?.docs ?? []).where((doc) {
+          final data = doc.data() as Map<String, dynamic>;
+          final status = (data['status'] ?? data['claim_status'] ?? 'PENDING')
+              .toString()
+              .toUpperCase();
+          return status == widget.status;
+        }).toList();
         if (docs.isEmpty) {
           return Center(
             child: Column(
@@ -132,14 +135,13 @@ class _ClaimListState extends State<_ClaimList> {
           itemBuilder: (context, i) {
             final doc = docs[i];
             final data = doc.data() as Map<String, dynamic>;
-            final itemId = (data['itemId'] ?? '').toString();
-            final userId = (data['userId'] ?? '').toString();
+            final itemId = (data['itemId'] ?? data['item_id'] ?? '').toString();
+            final userId = (data['userId'] ?? data['claimant_user_id'] ?? '')
+                .toString();
 
-            // ⚠️ Kalau itemId Anda mengarah ke 'lost_reports' bukan 'found_items',
-            // ubah collection di bawah.
             return _ClaimCard(
               data: data,
-              itemFuture: _fetchDoc('found_items', itemId),
+              itemFuture: _fetchDoc('items', itemId),
               userFuture: _fetchDoc('users', userId),
               onApprove: widget.status == 'PENDING'
                   ? () => _handleUpdate(doc.id, 'APPROVED', data)
@@ -163,14 +165,19 @@ class _ClaimListState extends State<_ClaimList> {
     if (admin == null) return;
 
     final isApprove = newStatus == 'APPROVED';
+    final isFindingReport = data['type'] == 'FINDING_REPORT';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(isApprove ? 'Setujui Klaim?' : 'Tolak Klaim?'),
         content: Text(
-          isApprove
-              ? 'Klaim akan disetujui dan pengguna bisa melihat barang ini di menu "Barang Disetujui".'
-              : 'Klaim akan ditolak. Pengguna tidak bisa melihat barang ini.',
+          isFindingReport
+              ? isApprove
+                    ? 'Laporan penemu akan diverifikasi. Status barang menunggu konfirmasi pemilik, belum dianggap diterima.'
+                    : 'Laporan temuan akan ditolak dan pengirim diberi tahu.'
+              : isApprove
+              ? 'Klaim kepemilikan akan disetujui dan status barang menjadi menunggu pengambilan.'
+              : 'Klaim kepemilikan akan ditolak dan pengaju diberi tahu.',
         ),
         actions: [
           TextButton(
@@ -191,30 +198,96 @@ class _ClaimListState extends State<_ClaimList> {
 
     final messenger = ScaffoldMessenger.of(context);
     try {
-      // 1) Update status klaim
-      await FirebaseFirestore.instance
-          .collection('claims')
-          .doc(claimId)
-          .update({
-            'status': newStatus,
-            'verifiedAt': FieldValue.serverTimestamp(),
-            'verifiedBy': admin.uid,
-          });
-
-      // 2) Kalau disetujui, tandai barang temuan sebagai CLAIMED (opsional)
-      if (isApprove) {
-        final itemId = (data['itemId'] ?? '').toString();
-        if (itemId.isNotEmpty) {
-          try {
-            await FirebaseFirestore.instance
-                .collection('found_items')
-                .doc(itemId)
-                .update({'status': 'CLAIMED'});
-          } catch (_) {
-            // Abaikan jika field/collection tidak ada
-          }
+      final firestore = FirebaseFirestore.instance;
+      final batch = firestore.batch();
+      batch.update(firestore.collection('claims').doc(claimId), {
+        'status': newStatus,
+        'claim_status': newStatus,
+        'verifiedAt': FieldValue.serverTimestamp(),
+        'verifiedBy': admin.uid,
+      });
+      final itemId = (data['itemId'] ?? data['item_id'] ?? '').toString();
+      final claimantId = (data['userId'] ?? data['claimant_user_id'] ?? '')
+          .toString();
+      Map<String, dynamic>? itemData;
+      if (itemId.isNotEmpty) {
+        final itemRef = firestore.collection('items').doc(itemId);
+        final itemSnapshot = await itemRef.get();
+        itemData = itemSnapshot.data();
+        if (isApprove && itemSnapshot.exists) {
+          batch.update(
+            itemRef,
+            isFindingReport
+                ? {
+                    'status': 'MATCH_PENDING_OWNER',
+                    'is_received_by_owner': false,
+                    'isReceivedByOwner': false,
+                    'findingUserId': claimantId,
+                    'findingClaimId': claimId,
+                  }
+                : {
+                    'status': 'CLAIMED',
+                    'claimedByUserId': claimantId,
+                    'ownershipClaimId': claimId,
+                  },
+          );
         }
       }
+      void notify(String uid, String title, String message, String type) {
+        if (uid.isEmpty) return;
+        final notification = firestore.collection('notifications').doc();
+        batch.set(notification, {
+          'userId': uid,
+          'title': title,
+          'message': message,
+          'type': type,
+          'itemId': itemId,
+          'claimId': claimId,
+          'isRead': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      final title = (itemData?['title'] ?? data['itemName'] ?? 'barang')
+          .toString();
+      if (isFindingReport) {
+        notify(
+          claimantId,
+          isApprove ? 'Laporan temuan disetujui' : 'Laporan temuan ditolak',
+          isApprove
+              ? 'Admin memverifikasi laporan bahwa kamu menemukan $title.'
+              : 'Laporan temuan untuk $title belum dapat diverifikasi.',
+          'FINDING_REPORT_REVIEW',
+        );
+        if (isApprove) {
+          notify(
+            (itemData?['userId'] ?? itemData?['user_id'] ?? '').toString(),
+            'Penemu barang terverifikasi',
+            'Admin memverifikasi bahwa $title ditemukan. Konfirmasi setelah barang benar-benar kamu terima.',
+            'ITEM_MATCHED',
+          );
+        }
+      } else {
+        notify(
+          claimantId,
+          isApprove
+              ? 'Klaim kepemilikan disetujui'
+              : 'Klaim kepemilikan ditolak',
+          isApprove
+              ? 'Admin menyetujui klaimmu untuk $title.'
+              : 'Klaimmu untuk $title belum dapat diverifikasi.',
+          'OWNERSHIP_CLAIM_REVIEW',
+        );
+        if (isApprove) {
+          notify(
+            (itemData?['userId'] ?? itemData?['user_id'] ?? '').toString(),
+            'Klaim barang disetujui admin',
+            'Klaim kepemilikan untuk $title telah disetujui.',
+            'ITEM_CLAIM_APPROVED',
+          );
+        }
+      }
+      await batch.commit();
 
       messenger.showSnackBar(
         SnackBar(
@@ -244,10 +317,15 @@ class _ClaimCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final itemName = (data['itemName'] ?? 'Barang ID: ${data['itemId'] ?? '-'}')
-        .toString();
+    final itemName =
+        (data['itemName'] ??
+                'Barang ID: ${data['itemId'] ?? data['item_id'] ?? '-'}')
+            .toString();
     final answer = (data['answer'] ?? 'Tidak ada bukti').toString();
-    final status = (data['status'] ?? '-').toString().toUpperCase();
+    final status = (data['status'] ?? data['claim_status'] ?? '-')
+        .toString()
+        .toUpperCase();
+    final isFindingReport = data['type'] == 'FINDING_REPORT';
 
     String dateStr = '-';
     if (data['createdAt'] is Timestamp) {
@@ -305,9 +383,11 @@ class _ClaimCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'BUKTI / JAWABAN PENGKLAIM',
-                    style: TextStyle(
+                  Text(
+                    isFindingReport
+                        ? 'KETERANGAN TEMUAN'
+                        : 'BUKTI / JAWABAN PENGKLAIM',
+                    style: const TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF4358B8),

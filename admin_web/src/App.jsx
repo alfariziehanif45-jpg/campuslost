@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell,
-  Check, CheckCheck, ChevronDown, CircleHelp, Clock3, Command, FileCheck2,
+  Check, CheckCheck, ChevronDown, CircleHelp, Clock3, FileCheck2,
   FileSearch, Filter, LayoutDashboard, LogOut, MapPin, Menu, MoreHorizontal,
   Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, TrendingUp,
   Users, X, XCircle, PackageCheck, Inbox, RefreshCw, Map as MapIcon
@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { auth, db } from './firebase';
+import campusLostMark from '../../assets/branding/campuslost_mark.png';
 
 // PETA OPENSTREETMAP (tanpa API key Google)
 import 'leaflet/dist/leaflet.css';
@@ -112,7 +113,7 @@ function App() {
     }
   };
 
-  if (user === undefined || (user && profile === null && !authError)) return <div className="boot"><div className="brand-mark"><Command size={23} /></div><span>Menyiapkan ruang kerja...</span></div>;
+  if (user === undefined || (user && profile === null && !authError)) return <div className="boot"><div className="brand-mark"><img src={campusLostMark} alt="" /></div><span>Menyiapkan ruang kerja...</span></div>;
   if (!user) return <Login onLogin={async (email, password) => {
     setAuthError('');
     try { await signInWithEmailAndPassword(auth, email, password); }
@@ -127,7 +128,7 @@ function App() {
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileMenu ? 'sidebar-open' : ''}`}>
-        <div className="brand"><div className="brand-mark"><Command size={21} strokeWidth={2.6} /></div><div><b>CampusLost</b><span>ADMIN CONSOLE</span></div><button className="mobile-close icon-button" onClick={() => setMobileMenu(false)} aria-label="Tutup menu"><X size={18} /></button></div>
+        <div className="brand"><div className="brand-mark"><img src={campusLostMark} alt="" /></div><div><b>CampusLost</b><span>ADMIN CONSOLE</span></div><button className="mobile-close icon-button" onClick={() => setMobileMenu(false)} aria-label="Tutup menu"><X size={18} /></button></div>
         <div className="campus-switch"><div className="campus-avatar">CL</div><div className="campus-name"><b>Campus workspace</b><span>Universitas · Main</span></div><ChevronDown size={15} /></div>
         <div className="nav-caption">WORKSPACE</div>
         <nav className="side-nav" aria-label="Navigasi utama">
@@ -375,7 +376,7 @@ function Login({ onLogin, error }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (event) => { event.preventDefault(); setBusy(true); try { await onLogin(email.trim(), password); } finally { setBusy(false); } };
-  return <div className="login-screen"><div className="login-art"><div className="login-brand"><div className="brand-mark"><Command size={22} /></div><b>CampusLost</b></div><div className="art-copy"><div className="art-pill"><ShieldCheck size={14} /> ADMIN WORKSPACE</div><h1>Temukan kembali,<br /><span>kelola lebih baik.</span></h1><p>Satu ruang untuk membantu komunitas kampus menyelesaikan setiap cerita kehilangan.</p><div className="art-stats"><div><b>01</b><span>Terhubung ke kampus</span></div><div><b>02</b><span>Data real-time</span></div><div><b>03</b><span>Akses terverifikasi</span></div></div></div><div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" /><div className="art-bottom">CAMPUSLOST · ADMIN CONSOLE</div></div><div className="login-form-wrap"><form className="login-form" onSubmit={submit}><div className="login-icon"><ShieldCheck size={23} /></div><div className="eyebrow">SELAMAT DATANG KEMBALI</div><h2>Masuk ke dashboard</h2><p>Gunakan akun admin CampusLost untuk melanjutkan.</p>{error && <div className="form-error"><AlertCircle size={15} />{error}</div>}<label>Email admin</label><input type="email" placeholder="nama@kampus.ac.id" value={email} onChange={(event) => setEmail(event.target.value)} required /><label>Kata sandi</label><input type="password" placeholder="Masukkan kata sandi" value={password} onChange={(event) => setPassword(event.target.value)} required /><button className="primary-button login-button" disabled={busy}>{busy ? <><span className="button-spinner" /> Memeriksa akses...</> : <>Masuk ke dashboard <ArrowRight size={16} /></>}</button><div className="login-note"><ShieldCheck size={14} /> Akses hanya untuk administrator kampus.</div></form><div className="login-footer">© 2026 CampusLost <span>•</span> Lost & Found Kampus</div></div></div>;
+  return <div className="login-screen"><div className="login-art"><div className="login-brand"><div className="brand-mark"><img src={campusLostMark} alt="" /></div><b>CampusLost</b></div><div className="art-copy"><div className="art-pill"><ShieldCheck size={14} /> ADMIN WORKSPACE</div><h1>Temukan kembali,<br /><span>kelola lebih baik.</span></h1><p>Satu ruang untuk membantu komunitas kampus menyelesaikan setiap cerita kehilangan.</p><div className="art-stats"><div><b>01</b><span>Terhubung ke kampus</span></div><div><b>02</b><span>Data real-time</span></div><div><b>03</b><span>Akses terverifikasi</span></div></div></div><div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" /><div className="art-bottom">CAMPUSLOST · ADMIN CONSOLE</div></div><div className="login-form-wrap"><form className="login-form" onSubmit={submit}><div className="login-icon"><ShieldCheck size={23} /></div><div className="eyebrow">SELAMAT DATANG KEMBALI</div><h2>Masuk ke dashboard</h2><p>Gunakan akun admin CampusLost untuk melanjutkan.</p>{error && <div className="form-error"><AlertCircle size={15} />{error}</div>}<label>Email admin</label><input type="email" placeholder="nama@kampus.ac.id" value={email} onChange={(event) => setEmail(event.target.value)} required /><label>Kata sandi</label><input type="password" placeholder="Masukkan kata sandi" value={password} onChange={(event) => setPassword(event.target.value)} required /><button className="primary-button login-button" disabled={busy}>{busy ? <><span className="button-spinner" /> Memeriksa akses...</> : <>Masuk ke dashboard <ArrowRight size={16} /></>}</button><div className="login-note"><ShieldCheck size={14} /> Akses hanya untuk administrator kampus.</div></form><div className="login-footer">© 2026 CampusLost <span>•</span> Lost & Found Kampus</div></div></div>;
 }
 
 function AccessDenied({ email, uid, role, error, onRefresh, onLogout }) {
@@ -433,10 +434,79 @@ function ClaimsPage({ claims, items, users, onNotify }) {
   const decide = async (claim, status) => {
     setBusyId(claim.id);
     try {
-      const patch = { status, claim_status: status, resolvedAt: serverTimestamp(), resolved_at: serverTimestamp(), verifiedByOfficerId: auth.currentUser.uid, verified_by_officer_id: auth.currentUser.uid };
-      await updateDoc(doc(db, 'claims', claim.id), patch);
-      if (status === 'APPROVED' && claim.item) await updateDoc(doc(db, 'items', claim.item.id), { status: 'CLAIMED' });
-      onNotify(status === 'APPROVED' ? 'Klaim disetujui. Status barang diperbarui.' : 'Klaim ditolak.');
+      const batch = writeBatch(db);
+      const findingReport = claim.type === 'FINDING_REPORT';
+      const claimantId = claim.userId || claim.claimant_user_id;
+      batch.update(doc(db, 'claims', claim.id), {
+        status,
+        claim_status: status,
+        resolvedAt: serverTimestamp(),
+        resolved_at: serverTimestamp(),
+        verifiedByOfficerId: auth.currentUser.uid,
+        verified_by_officer_id: auth.currentUser.uid,
+      });
+      if (status === 'APPROVED' && claim.item) {
+        batch.update(doc(db, 'items', claim.item.id), findingReport
+          ? {
+              status: 'MATCH_PENDING_OWNER',
+              is_received_by_owner: false,
+              isReceivedByOwner: false,
+              findingUserId: claimantId || '',
+              findingClaimId: claim.id,
+            }
+          : { status: 'CLAIMED', claimedByUserId: claimantId || '', ownershipClaimId: claim.id });
+      }
+
+      const notifyUser = (userId, title, message, type) => {
+        if (!userId) return;
+        batch.set(doc(collection(db, 'notifications')), {
+          userId,
+          title,
+          message,
+          type,
+          itemId: claim.item?.id || claim.itemId || claim.item_id || '',
+          claimId: claim.id,
+          isRead: false,
+          createdAt: serverTimestamp(),
+        });
+      };
+      if (findingReport) {
+        notifyUser(
+          claimantId,
+          status === 'APPROVED' ? 'Laporan temuan disetujui' : 'Laporan temuan ditolak',
+          status === 'APPROVED'
+            ? `Admin memverifikasi laporan bahwa kamu menemukan ${claim.item?.title || 'barang'}. Pemiliknya akan menindaklanjuti.`
+            : `Laporan temuan untuk ${claim.item?.title || 'barang'} belum dapat diverifikasi.`,
+          'FINDING_REPORT_REVIEW',
+        );
+        if (status === 'APPROVED') {
+          notifyUser(
+            claim.item?.userId || claim.item?.user_id,
+            'Penemu barang terverifikasi',
+            `Admin memverifikasi bahwa ${claim.item?.title || 'barangmu'} ditemukan. Konfirmasi setelah barang benar-benar kamu terima.`,
+            'ITEM_MATCHED',
+          );
+        }
+      } else {
+        notifyUser(
+          claimantId,
+          status === 'APPROVED' ? 'Klaim kepemilikan disetujui' : 'Klaim kepemilikan ditolak',
+          status === 'APPROVED'
+            ? `Admin menyetujui klaimmu untuk ${claim.item?.title || 'barang'}. Hubungi penemu untuk pengambilan.`
+            : `Klaimmu untuk ${claim.item?.title || 'barang'} belum dapat diverifikasi.`,
+          'OWNERSHIP_CLAIM_REVIEW',
+        );
+        if (status === 'APPROVED') {
+          notifyUser(
+            claim.item?.userId || claim.item?.user_id,
+            'Klaim barang disetujui admin',
+            `Klaim kepemilikan untuk ${claim.item?.title || 'barang temuanmu'} telah disetujui.`,
+            'ITEM_CLAIM_APPROVED',
+          );
+        }
+      }
+      await batch.commit();
+      onNotify(status === 'APPROVED' ? 'Verifikasi disetujui dan pihak terkait diberi notifikasi.' : 'Pengajuan ditolak dan pengaju diberi notifikasi.');
       setSelected(null);
     } catch (error) { onNotify(`Gagal memperbarui klaim: ${error.message}`); }
     finally { setBusyId(''); }
@@ -447,7 +517,8 @@ function ClaimsPage({ claims, items, users, onNotify }) {
 
 function ClaimModal({ claim, onClose, onDecide, busy }) {
   const status = (claim.status || claim.claim_status || 'PENDING').toUpperCase();
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className="review-modal"><div className="modal-top"><div><div className="eyebrow">TINJAUAN KLAIM</div><h2>{claim.item?.title || 'Detail klaim'}</h2></div><button className="icon-button" onClick={onClose}><X size={18} /></button></div><div className="review-person"><div className="profile-avatar">{(claim.claimant?.name || 'M').slice(0, 1).toUpperCase()}</div><div><b>{claim.claimant?.name || claim.claimant?.full_name || 'Mahasiswa'}</b><span>{claim.claimant?.nim || 'NIM tidak tersedia'} · {claim.claimant?.email || claim.claimant?.email_campus || 'Email tidak tersedia'}</span></div></div><div className="proof-box"><div className="proof-label"><ShieldCheck size={15} /> BUKTI KEPEMILIKAN</div><p>{claim.answer || claim.proof_answer || 'Pengaju tidak menambahkan jawaban.'}</p></div><div className="review-info"><div><span>Lokasi laporan</span><b>{claim.item?.location || claim.item?.location_name || 'Tidak dicantumkan'}</b></div><div><span>Waktu pengajuan</span><b>{formatDate(claim.createdAt || claim.created_at)}</b></div></div><p className="privacy-note"><AlertCircle size={14} /> Pastikan bukti cocok dengan detail barang sebelum memberi keputusan.</p><div className="modal-actions"><button className="outline-button" onClick={onClose}>Tutup</button>{status === 'PENDING' && <><button className="reject-button" disabled={busy} onClick={() => onDecide(claim, 'REJECTED')}><XCircle size={15} /> Tolak</button><button className="primary-button" disabled={busy} onClick={() => onDecide(claim, 'APPROVED')}><CheckCheck size={15} /> {busy ? 'Menyimpan...' : 'Setujui klaim'}</button></>}</div></div></div>;
+  const findingReport = claim.type === 'FINDING_REPORT';
+  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className="review-modal"><div className="modal-top"><div><div className="eyebrow">{findingReport ? 'VERIFIKASI LAPORAN TEMUAN' : 'TINJAUAN KLAIM KEPEMILIKAN'}</div><h2>{claim.item?.title || 'Detail pengajuan'}</h2></div><button className="icon-button" onClick={onClose}><X size={18} /></button></div><div className="review-person"><div className="profile-avatar">{(claim.claimant?.name || 'M').slice(0, 1).toUpperCase()}</div><div><b>{claim.claimant?.name || claim.claimant?.full_name || 'Mahasiswa'}</b><span>{claim.claimant?.nim || 'NIM tidak tersedia'} · {claim.claimant?.email || claim.claimant?.email_campus || 'Email tidak tersedia'}</span></div></div><div className="proof-box"><div className="proof-label"><ShieldCheck size={15} /> {findingReport ? 'KETERANGAN TEMUAN' : 'BUKTI KEPEMILIKAN'}</div><p>{claim.answer || claim.proof_answer || 'Pengaju tidak menambahkan keterangan.'}</p></div><div className="review-info"><div><span>Lokasi laporan</span><b>{claim.item?.location || claim.item?.location_name || 'Tidak dicantumkan'}</b></div><div><span>Waktu pengajuan</span><b>{formatDate(claim.createdAt || claim.created_at)}</b></div></div><p className="privacy-note"><AlertCircle size={14} /> {findingReport ? 'Pastikan keterangan penemu masuk akal. Persetujuan belum berarti barang sudah diterima pemilik.' : 'Pastikan bukti cocok dengan detail barang sebelum memberi keputusan.'}</p><div className="modal-actions"><button className="outline-button" onClick={onClose}>Tutup</button>{status === 'PENDING' && <><button className="reject-button" disabled={busy} onClick={() => onDecide(claim, 'REJECTED')}><XCircle size={15} /> Tolak</button><button className="primary-button" disabled={busy} onClick={() => onDecide(claim, 'APPROVED')}><CheckCheck size={15} /> {busy ? 'Menyimpan...' : 'Setujui'}</button></>}</div></div></div>;
 }
 
 function NewsPage({ items, users, loading, onNotify }) {

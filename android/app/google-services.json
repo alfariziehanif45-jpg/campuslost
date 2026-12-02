@@ -12,7 +12,20 @@
           "package_name": "com.example.campuslost"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "469768605032-t5kepnn03h5dmjfednfdckr2ili8frk1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.campuslost",
+            "certificate_hash": "71bc54ea1ff10504762b26140ebf90eeafa9ad71"
+          }
+        },
+        {
+          "client_id": "469768605032-phina2ke74c0mp57e06k19ap1ogv71gm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCgDAzY93Itj4gjtq_o9XnlzoYTyq3gBwQ"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "469768605032-phina2ke74c0mp57e06k19ap1ogv71gm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "469768605032-3121b23hlq3uv18m8aeuu0albun15rlk.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.campuslost"
+              }
+            }
+          ]
         }
       }
     }

@@ -46,6 +46,7 @@ class FirestoreService {
       'latitude': latitude,
       'longitude': longitude,
       'status': 'OPEN',
+      'reviewStatus': type.toUpperCase() == 'LOST' ? 'APPROVED' : 'PENDING',
       'is_received_by_owner': false,
       'date': Timestamp.now(),
       'createdAt': FieldValue.serverTimestamp(),
@@ -62,6 +63,7 @@ class FirestoreService {
     return _db.collection('items').snapshots().map((snapshot) {
       final items = snapshot.docs
           .map((doc) => ItemModel.fromFirestore(doc))
+          .where((item) => item.reviewStatus.toUpperCase() == 'APPROVED')
           .toList();
 
       items.sort((a, b) {
@@ -83,7 +85,10 @@ class FirestoreService {
     return _db.collection('items').snapshots().map((snapshot) {
       final items = snapshot.docs
           .map((doc) => ItemModel.fromFirestore(doc))
-          .where((item) => item.isLost)
+          .where(
+            (item) =>
+                item.isLost && item.reviewStatus.toUpperCase() == 'APPROVED',
+          )
           .toList();
 
       _sortItems(items);
@@ -100,7 +105,10 @@ class FirestoreService {
     return _db.collection('items').snapshots().map((snapshot) {
       final items = snapshot.docs
           .map((doc) => ItemModel.fromFirestore(doc))
-          .where((item) => item.isFound)
+          .where(
+            (item) =>
+                item.isFound && item.reviewStatus.toUpperCase() == 'APPROVED',
+          )
           .toList();
 
       _sortItems(items);
@@ -185,6 +193,7 @@ class FirestoreService {
     required String answer,
   }) async {
     final document = await _db.collection('claims').add({
+      'type': 'OWNERSHIP_CLAIM',
       'itemId': itemId,
       'item_id': itemId,
       'userId': userId,

@@ -105,6 +105,27 @@ class ItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isFound = item.isFound;
+    final statusColor = item.isReviewPending || item.isMatchedPendingOwner
+        ? Colors.orange.shade800
+        : item.isReviewRejected
+        ? AppColors.lostText
+        : (item.isReceived || isFound)
+        ? AppColors.foundText
+        : AppColors.lostText;
+    final statusBackground = item.isReviewPending || item.isMatchedPendingOwner
+        ? Colors.orange.shade50
+        : item.isReviewRejected
+        ? AppColors.lostBg
+        : (item.isReceived || isFound)
+        ? AppColors.foundBg
+        : AppColors.lostBg;
+    final statusBorder = item.isReviewPending || item.isMatchedPendingOwner
+        ? Colors.orange.shade200
+        : item.isReviewRejected
+        ? AppColors.lostBorder
+        : (item.isReceived || isFound)
+        ? AppColors.foundBorder
+        : AppColors.lostBorder;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -156,19 +177,9 @@ class ItemCard extends StatelessWidget {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: item.isReceived
-                                  ? AppColors.foundBg
-                                  : (isFound
-                                        ? AppColors.foundBg
-                                        : AppColors.lostBg),
+                              color: statusBackground,
                               borderRadius: BorderRadius.circular(9999),
-                              border: Border.all(
-                                color: item.isReceived
-                                    ? AppColors.foundBorder
-                                    : (isFound
-                                          ? AppColors.foundBorder
-                                          : AppColors.lostBorder),
-                              ),
+                              border: Border.all(color: statusBorder),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -178,22 +189,16 @@ class ItemCard extends StatelessWidget {
                                   height: 6,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: (item.isReceived || isFound)
-                                        ? AppColors.foundText
-                                        : AppColors.lostText,
+                                    color: statusColor,
                                   ),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  item.isReceived
-                                      ? 'SUDAH DITERIMA'
-                                      : (isFound ? 'DITEMUKAN' : 'HILANG'),
+                                  item.displayStatusLabel,
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    color: (item.isReceived || isFound)
-                                        ? AppColors.foundText
-                                        : AppColors.lostText,
+                                    color: statusColor,
                                     letterSpacing: 0.5,
                                   ),
                                 ),
@@ -285,19 +290,11 @@ class ItemCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              item.isReceived
-                                  ? 'Telah Diterima Pemilik'
-                                  : (item.status == 'CLAIMED'
-                                        ? 'Sudah Diklaim'
-                                        : (isFound
-                                              ? 'Belum Diklaim'
-                                              : 'Pencarian Aktif')),
+                              item.displayProgressLabel,
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: item.isReceived
-                                    ? AppColors.foundText
-                                    : AppColors.primaryContainer,
+                                color: statusColor,
                               ),
                             ),
                           ),

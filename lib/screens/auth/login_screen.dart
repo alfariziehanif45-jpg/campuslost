@@ -1,8 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/admin_session.dart';
@@ -29,7 +27,6 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _rememberMe = true;
   bool _checkingSession = true;
   String? _busyAction;
-  Future<void>? _googleInitialization;
 
   bool get _isBusy => _busyAction != null;
 
@@ -78,8 +75,7 @@ class _LoginScreenState extends State<LoginScreen> {
   /// Menentukan role akun lalu membuka halaman yang sesuai.
   /// Mengembalikan true jika navigasi berhasil dilakukan.
   Future<bool> _openDestination(User user, {bool showErrors = true}) async {
-    // Akun Google/Apple yang baru pertama masuk juga mendapat profil
-    // mahasiswa dasar. Profil admin yang sudah ada tetap mempertahankan role.
+    // Profil admin yang sudah ada tetap mempertahankan role.
     await UserService.ensureUserDocument(user);
 
     final profile = await FirebaseFirestore.instance
@@ -132,36 +128,6 @@ class _LoginScreenState extends State<LoginScreen> {
         password: password,
       ),
     );
-  }
-
-  Future<UserCredential> _googleCredential() async {
-    if (kIsWeb) {
-      return FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
-    }
-
-    await (_googleInitialization ??= GoogleSignIn.instance.initialize());
-    final googleUser = await GoogleSignIn.instance.authenticate();
-    final googleAuth = googleUser.authentication;
-    final idToken = googleAuth.idToken;
-    if (idToken == null) {
-      throw FirebaseAuthException(
-        code: 'missing-google-token',
-        message: 'Token Google tidak tersedia. Periksa konfigurasi Firebase.',
-      );
-    }
-
-    final credential = GoogleAuthProvider.credential(idToken: idToken);
-    return FirebaseAuth.instance.signInWithCredential(credential);
-  }
-
-  Future<UserCredential> _appleCredential() async {
-    final provider = AppleAuthProvider()
-      ..addScope('email')
-      ..addScope('name');
-    if (kIsWeb) {
-      return FirebaseAuth.instance.signInWithPopup(provider);
-    }
-    return FirebaseAuth.instance.signInWithProvider(provider);
   }
 
   Future<void> _runSignIn(
@@ -264,9 +230,6 @@ class _LoginScreenState extends State<LoginScreen> {
     'too-many-requests' => 'Terlalu banyak percobaan. Coba lagi nanti.',
     'operation-not-allowed' =>
       'Metode login ini belum diaktifkan di Firebase Authentication.',
-    'account-exists-with-different-credential' =>
-      'Email ini sudah terhubung ke metode login lain. Gunakan metode sebelumnya.',
-    'missing-google-token' => error.message ?? 'Token Google tidak tersedia.',
     _ => error.message ?? 'Login gagal. Coba lagi.',
   };
 
@@ -279,7 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (message.contains('network')) {
       return 'Periksa koneksi internet lalu coba lagi.';
     }
-    return 'Login belum berhasil. Periksa konfigurasi provider Firebase.';
+    return 'Login belum berhasil. Periksa konfigurasi Firebase.';
   }
 
   void _showMessage(String message) {
@@ -551,45 +514,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                           ),
                         ),
-                        const SizedBox(height: 21),
-                        const _OrDivider(),
-                        const SizedBox(height: 17),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _SocialSignInButton(
-                                label: 'Google',
-                                leading: const Text(
-                                  'G',
-                                  style: TextStyle(
-                                    color: Color(0xFF4285F4),
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                isLoading: _busyAction == 'google',
-                                enabled: !_isBusy,
-                                onPressed: () =>
-                                    _runSignIn('google', _googleCredential),
-                              ),
-                            ),
-                            const SizedBox(width: 11),
-                            Expanded(
-                              child: _SocialSignInButton(
-                                label: 'Apple',
-                                leading: const Icon(
-                                  Icons.phone_iphone,
-                                  size: 21,
-                                  color: Color(0xFF202536),
-                                ),
-                                isLoading: _busyAction == 'apple',
-                                enabled: !_isBusy,
-                                onPressed: () =>
-                                    _runSignIn('apple', _appleCredential),
-                              ),
-                            ),
-                          ],
-                        ),
                       ],
                     ),
                   ),
@@ -637,76 +561,4 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
-}
-
-class _OrDivider extends StatelessWidget {
-  const _OrDivider();
-
-  @override
-  Widget build(BuildContext context) => const Row(
-    children: [
-      Expanded(child: Divider(color: Color(0xFFE9EBF1), height: 1)),
-      Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12),
-        child: Text(
-          'atau masuk dengan',
-          style: TextStyle(color: Color(0xFF9AA2B1), fontSize: 11),
-        ),
-      ),
-      Expanded(child: Divider(color: Color(0xFFE9EBF1), height: 1)),
-    ],
-  );
-}
-
-class _SocialSignInButton extends StatelessWidget {
-  const _SocialSignInButton({
-    required this.label,
-    required this.leading,
-    required this.isLoading,
-    required this.enabled,
-    required this.onPressed,
-  });
-
-  final String label;
-  final Widget leading;
-  final bool isLoading;
-  final bool enabled;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 48,
-    child: OutlinedButton(
-      onPressed: enabled ? onPressed : null,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: const Color(0xFF30394E),
-        side: const BorderSide(color: Color(0xFFE5E8EF)),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-      ),
-      child: isLoading
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                leading,
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-    ),
-  );
 }

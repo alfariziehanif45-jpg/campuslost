@@ -9,7 +9,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.campuslost"
+    namespace = "com.univercity.campuslost"
     compileSdk = flutter.compileSdkVersion
 
     // Android NDK untuk plugin Firebase dan lainnya
@@ -21,7 +21,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.campuslost"
+        applicationId = "com.univercity.campuslost"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../services/admin_session.dart';
+import '../auth/login_screen.dart';
 // Android/iOS -> server lokal (dart:io). Web -> stub (tanpa dart:io).
 import 'admin_server_stub.dart' if (dart.library.io) 'admin_server_io.dart';
 import 'admin_claims_screen.dart';
@@ -19,7 +24,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   String? _loadError;
 
   bool _showVerifyButton = false;
-  Timer? _checkLoginTimer; // Timer untuk memantau status login di WebView
+  Timer? _checkLoginTimer;
+
+  bool _autoLoginTried = false; // login otomatis hanya dicoba sekali
+  bool _wasLoggedIn = false; // pernah berhasil masuk ke dashboard web
+  int _loginPageSeen = 0; // hitung berapa kali form login muncul lagi
+  bool _loggingOut = false;
 
   @override
   void initState() {
@@ -36,7 +46,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           onPageFinished: (_) {
             if (mounted) setState(() => _progress = 100);
 
-            // 👇 INJEKSI JAVASCRIPT UNTUK MENCEGAH ZOOM & MEMAKSA LEBAR 100%
+            // Cegah zoom & paksa lebar 100%
             _controller.runJavaScript("""
               var meta = document.querySelector('meta[name="viewport"]');
               if (meta) {
@@ -57,36 +67,132 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       );
 
     _loadDashboard();
-    _startCheckingLoginStatus(); // Mulai pantau status login
+    _startCheckingLoginStatus();
   }
 
-  // 👇 Fungsi untuk mengecek apakah masih ada form login di halaman web 👇
+  /// Memantau halaman web:
+  /// - Form login muncul + ada kredensial -> isi & kirim otomatis (login 1x).
+  /// - Sudah pernah masuk lalu form login muncul lagi -> admin menekan
+  ///   logout di web, maka keluar juga dari aplikasi ke halaman login utama.
   void _startCheckingLoginStatus() {
-    _checkLoginTimer = Timer.periodic(const Duration(seconds: 1), (
-      timer,
-    ) async {
-      if (_loadError != null) return;
+    _checkLoginTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (_loadError != null || _loggingOut) return;
       try {
-        // Mengecek apakah di halaman web masih ada input type="password"
         final result = await _controller.runJavaScriptReturningResult(
           "document.querySelector('input[type=\"password\"]') !== null;",
         );
-
-        // Jika hasilnya 'true', berarti masih di halaman login
         final isLoginPage = result.toString().toLowerCase() == 'true';
+        if (!mounted) return;
 
-        if (mounted) {
-          // Tampilkan tombol HANYA JIKA bukan di halaman login
-          if (_showVerifyButton == isLoginPage) {
-            setState(() {
-              _showVerifyButton = !isLoginPage;
-            });
+        if (isLoginPage) {
+          if (_showVerifyButton) setState(() => _showVerifyButton = false);
+
+          if (_wasLoggedIn) {
+            // Dua kali berturut-turut agar tidak salah deteksi saat loading.
+            _loginPageSeen++;
+            if (_loginPageSeen >= 2) await _logout();
+            return;
           }
+
+          if (!_autoLoginTried && AdminSession.hasCredentials) {
+            _autoLoginTried = true;
+            await _autoFillLogin();
+          }
+        } else {
+          _loginPageSeen = 0;
+          _wasLoggedIn = true;
+          if (!_showVerifyButton) setState(() => _showVerifyButton = true);
         }
-      } catch (e) {
-        // Abaikan error jika WebView belum siap sepenuhnya
+      } catch (_) {
+        // Abaikan error jika WebView belum siap sepenuhnya.
       }
     });
+  }
+
+  /// Mengisi form login di panel web dengan email & kata sandi yang sama,
+  /// lalu menekan tombol masuk.
+  Future<void> _autoFillLogin() async {
+    final email = jsonEncode(AdminSession.email);
+    final password = jsonEncode(AdminSession.password);
+    await _controller.runJavaScript("""
+      (function() {
+        function setValue(el, value) {
+          var setter = Object.getOwnPropertyDescriptor(
+            window.HTMLInputElement.prototype, 'value').set;
+          setter.call(el, value);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        var pass = document.querySelector('input[type="password"]');
+        if (!pass) return;
+        var form = pass.closest('form') || document;
+        var emailInput =
+          form.querySelector('input[type="email"]') ||
+          form.querySelector('input[name*="mail" i]') ||
+          form.querySelector('input[type="text"]');
+        if (emailInput) setValue(emailInput, $email);
+        setValue(pass, $password);
+        setTimeout(function() {
+          var btn = form.querySelector('button[type="submit"]') ||
+                    form.querySelector('button');
+          if (btn) { btn.click(); }
+          else if (form.requestSubmit) { form.requestSubmit(); }
+        }, 300);
+      })();
+    """);
+  }
+
+  /// Keluar total: bersihkan sesi web, sign out Firebase, kembali ke login.
+  Future<void> _logout() async {
+    if (_loggingOut) return;
+    _loggingOut = true;
+    _checkLoginTimer?.cancel();
+
+    try {
+      await _controller.runJavaScript("""
+        try {
+          localStorage.clear();
+          sessionStorage.clear();
+          indexedDB.deleteDatabase('firebaseLocalStorageDb');
+        } catch (e) {}
+      """);
+      await _controller.clearLocalStorage();
+      await _controller.clearCache();
+      await WebViewCookieManager().clearCookies();
+    } catch (_) {}
+
+    AdminSession.clear();
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {}
+
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
+
+  Future<void> _confirmLogout() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Keluar dari panel admin?'),
+        content: const Text('Kamu akan kembali ke halaman login.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _logout();
   }
 
   Future<void> _loadDashboard() async {
@@ -103,7 +209,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   @override
   void dispose() {
-    _checkLoginTimer?.cancel(); // Hentikan timer saat keluar halaman
+    _checkLoginTimer?.cancel();
     stopAdminServer();
     super.dispose();
   }
@@ -118,8 +224,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         foregroundColor: const Color(0xFF26345F),
         elevation: 0,
         actions: [
-          // Tombol HANYA dirender jika _showVerifyButton = true (sudah login)
-          if (_showVerifyButton) ...[
+          if (_showVerifyButton)
             TextButton.icon(
               onPressed: () {
                 Navigator.push(
@@ -142,14 +247,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-          ],
+          IconButton(
+            tooltip: 'Keluar',
+            onPressed: _confirmLogout,
+            icon: const Icon(Icons.logout_rounded, color: Color(0xFFD64545)),
+          ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Stack(
         children: [
           if (_loadError == null)
-            // Positioned.fill agar WebView memenuhi seluruh layar
             Positioned.fill(child: WebViewWidget(controller: _controller))
           else
             Center(

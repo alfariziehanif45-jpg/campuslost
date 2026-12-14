@@ -20,8 +20,11 @@ pluginManagement {
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     
-    // Versi AGP dan Kotlin
-    id("com.android.application") version "9.0.1" apply false
+    // PERUBAHAN DI SINI: 
+    // Turunkan AGP dari 9.0.1 ke 8.2.2 agar cocok dengan Gradle 8.7
+    id("com.android.application") version "8.11.1" apply false
+    
+    // Biarkan Kotlin seperti ini dulu
     id("org.jetbrains.kotlin.android") version "2.3.20" apply false
     
     // Tambahan untuk Firebase / Google Services
